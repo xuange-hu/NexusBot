@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: JavaScript syntax
+        run: |
+          node --check assets/nexus.js
+          node --check vault/assets/vault.js
+      - name: Local assets referenced by pages exist
+        run: |
+          node - <<'JS'
+          const fs = require("fs");
+          for (const page of ["index.html", "vault/index.html"]) {
+            const html = fs.readFileSync(page, "utf8");
+            const dir = page.includes("/") ? page.slice(0, page.lastIndexOf("/") + 1) : "";
+            const refs = [...html.matchAll(/(?:src|href)="([^"#:]+?\.(?:js|css))"/g)].map((m) => m[1]);
+            for (const ref of refs) {
+              const target = ref.startsWith("/") ? ref.slice(1) : dir + ref;
+              if (!fs.existsSync(target)) {
+                console.error(`missing ${target} referenced by ${page}`);
+                process.exit(1);
+              }
+            }
+          }
+          console.log("ok");
+          JS
